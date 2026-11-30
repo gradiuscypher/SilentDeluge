@@ -38,13 +38,14 @@ _PROVIDERS = {
   "scope": "example/site",
   "enabled": false,
   "base_url": "https://console.example.test",
-  "site_id": "10000000-0000-4000-8000-000000000001",
-  "api_key_env": "SILENTDELUGE_UNIFI_API_KEY"
+  "site": "stage",
+  "username_env": "SILENTDELUGE_UNIFI_USERNAME",
+  "password_env": "SILENTDELUGE_UNIFI_PASSWORD"
 }''',
-        'Keep disabled until a dedicated read-only key and verified TLS are available for the '
-        'approved console and single site. Approve both managed-device and connected-client lists. '
-        'Optional device reads require separate approval. The environment variable name is a '
-        'reference; supply the key only in the private collection environment.',
+        'Keep disabled until verified TLS and a dedicated local UniFi OS account with confirmed '
+        'read-only access to only the approved site are available. Approve the local session and '
+        'both site reads (stat/device and stat/sta). Use the exact site short name, not a display name '
+        'or UUID. Supply the username and password only through the private collection environment.',
     ),
 }
 

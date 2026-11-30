@@ -23,7 +23,7 @@ Access groups visible sources by exact scope and lists each collector's evidence
 
 - [Linux](LINUX.md): run unprivileged inside the enrolled guest, with only approved packs. Import remote guest evidence rather than running on the web server as a substitute.
 - [Incus](INCUS-SETUP.md): the example reads a saved instance export with a matching scope; it makes no live Incus connection. Live export or metrics capture needs separate approval.
-- [UniFi](UNIFI.md): the example is disabled and uses a reserved example hostname and an environment variable name, not a key. Require approved site-specific reads, a dedicated read-only key and verified TLS before enabling real collection privately.
+- [UniFi](UNIFI.md): the example is disabled and uses a reserved example hostname and environment variable names, not credentials. Before enabling collection privately, approve both site-specific reads, verify TLS, and confirm a dedicated local UniFi OS account has effective read-only access to the approved site only.
 
 The guide does not accept provider configuration or secrets, contact a provider, write a file, install a collector or grant permissions. The templates are not browser submissions or web allowlist entries. For a real setup, an operator approves exact reads and scope, configures the collector privately, and adds the source and grants separately under [WEB.md](WEB.md#private-configuration-and-permissions). Keep endpoints, credentials and evidence in the private installation.
 

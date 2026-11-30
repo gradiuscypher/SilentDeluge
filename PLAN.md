@@ -26,8 +26,8 @@ reason to remove an asset.
   boundary. No consumer admin identity, listener or recurring job was created.
 - The modular collector now supports Incus snapshots, Linux guest packs and
   site-scoped UniFi device and client sightings. Linux packs have been exercised
-  on both a VM and a container. UniFi's synthetic qualification is not a live
-  acceptance: verifying the console's TLS identity is still a prerequisite.
+  on both a VM and a container. UniFi's local-session collector has synthetic
+  coverage only; no live console or account privileges have been qualified.
 - The authenticated workspace separates machine, Incus and UniFi evidence.
   Exact operator placements and time-bounded same-domain address candidates
   are distinct claims; neither grants access. Collector onboarding and future

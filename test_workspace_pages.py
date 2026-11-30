@@ -272,18 +272,22 @@ class WorkspacePagesTests(unittest.TestCase):
         self.assertEqual([row[0] for row in _Page(oversized).rows], [f'pkg-{i:03}' for i in range(50, 61)])
 
     def test_unifi_searches_nested_fields_without_rendering_other_rows(self):
-        devices = _capture(dict(id='device:one', name='side-stage', state='ONLINE', supported=False,
+        devices = _capture(dict(id='unifi:site:managed_devices:02:00:00:00:00:02',
+                                name='side-stage', state='ONLINE', supported=False,
                                 model='USW-24', firmware_version='7.1', ip_address='192.0.2.1',
                                 details={'ports': [{'index': 1, 'speed_mbps': 0, 'poe': {'enabled': False}}],
                                          'observed_at': _SIGHTED}, note=None),
-                           dict(id='device:two', name='other-stage', state='OFFLINE', supported=True))
-        client = dict(id='unifi:site:connected_clients:client-1', name='client-only', type='WIRED',
+                           dict(id='unifi:site:managed_devices:02:00:00:00:00:03', name='other-stage',
+                                state='HEARTBEAT_MISSED', supported=True))
+        client = dict(id='unifi:site:connected_clients:02:00:00:00:00:01', name='client-only', type='WIRED',
                       mac_address='02:00:00:00:00:01', ip_address='192.0.2.2', connected_at=_SIGHTED)
         site = _entry('site', 'unifi', state=_state(managed_devices=devices, connected_clients=_capture(client)))
-        landing = _Page(_render('/unifi', [site]))
+        landing_markup = _render('/unifi', [site])
+        landing = _Page(landing_markup)
         self.assert_table(landing, 'Managed devices', 'Device', 'Model', 'State', 'IP address', 'Firmware',
                           'Evidence', 'Source and scope', 'Capture time')
         self.assertEqual([row[0] for row in landing.rows], ['other-stage', 'side-stage'])
+        self.assertIn('Reported state: Heartbeat Missed', landing_markup)
         markup = _render('/unifi', [site], status='online', q='Ethernet')
         parsed = _Page(markup)
         self.assertEqual(parsed.rows, [landing.rows[1]])

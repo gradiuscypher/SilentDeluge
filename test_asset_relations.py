@@ -28,7 +28,7 @@ def _machine(source='machine', address='192.0.2.7', age=0, **settings):
 
 def _network(source='network', address='192.0.2.7', age=0, site='main-site', **settings):
     return _entry(source, 'unifi', site, **settings, connected_clients=_section([
-        dict(id=f'unifi:{site}:connected_clients:client-1', name='Piano port', ip_address=address),
+        dict(id=f'unifi:{site}:connected_clients:02:00:00:00:00:01', name='Piano port', ip_address=address),
     ], age))
 
 
@@ -66,7 +66,7 @@ class RelationshipsTest(unittest.TestCase):
         self.assertNotIn('<toy>', body)
         self.assertEqual(_Links(body).links, [
             ('/machines', {'source': ['linux+<toy>'], 'q': ['tin-piano']}),
-            ('/unifi', {'source': ['network'], 'q': ['unifi:main-site:connected_clients:client-1']}),
+            ('/unifi', {'source': ['network'], 'q': ['unifi:main-site:connected_clients:02:00:00:00:00:01']}),
         ])
 
     def test_ip_match_needs_the_same_explicit_domain_and_fresh_contemporaneous_captures(self):

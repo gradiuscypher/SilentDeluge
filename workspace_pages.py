@@ -193,8 +193,8 @@ _REPORTED_STATES = {
     'linux': ('Down', 'Dormant', 'Installed', 'Linked', 'LowerLayerDown', 'Masked',
               'NotPresent', 'Started', 'Testing', 'Up'),
     'incus': ('Error', 'Frozen', 'Running', 'Stopped'),
-    'unifi': ('Adopting', 'Disconnected', 'Getting Ready', 'Isolated', 'Offline', 'Online',
-              'Pending Adoption', 'Updating'),
+    'unifi': ('Adopting', 'Adoption Failed', 'Deleting', 'Firmware Mismatch', 'Heartbeat Missed',
+              'Inform Error', 'Isolated', 'Offline', 'Online', 'Pending', 'Provisioning', 'Upgrading'),
 }
 _FIELD_LABELS = {
     'cpu': 'CPU limit (count or pin set)', 'memory': 'Memory limit (as reported)',

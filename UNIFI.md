@@ -1,39 +1,37 @@
 # UniFi Network sightings
 
-This opt-in source reads the [local UniFi Network Integration API v1](https://developer.ui.com/network/v10.0.162/openapi.json), using the Network **10.0.162** schema as its documented compatibility target. Check **UniFi Network → Integrations** on the installed version for its [version-specific API reference](https://help.ui.com/hc/en-us/articles/30076656117655-Getting-Started-with-the-Official-UniFi-API). Other versions require private verification against the same contract. The collector does not look up sites, query the Site Manager or cloud connector, fall back to legacy endpoints, contact the reported devices, or make changes.
+This opt-in collector reads one UniFi Network site through a direct local UniFi OS session. It sends `POST /api/auth/login` with a JSON username and password, then uses the returned `TOKEN` session cookie for two read-only requests to the same console:
 
-The base reads are these unfiltered `GET`s, with `offset` and `limit`, on one configured console and site:
-
-| Section | Route under `/proxy/network/integration` | Meaning |
+| Evidence section | Request | Population |
 | --- | --- | --- |
-| `managed_devices` | [`/v1/sites/{siteId}/devices`](https://developer.ui.com/network/v10.0.162/getadopteddeviceoverviewpage) | Adopted infrastructure, including devices the controller reports offline. |
-| `connected_clients` | [`/v1/sites/{siteId}/clients`](https://developer.ui.com/network/v10.0.162/getconnectedclientoverviewpage) | Clients the controller reports connected, including VPN connections. |
+| `managed_devices` | `GET /proxy/network/api/s/{site}/stat/device` | Devices the controller reports for the site. |
+| `connected_clients` | `GET /proxy/network/api/s/{site}/stat/sta` | Clients the controller reports connected at collection time. |
 
-Two optional, non-paginated `GET`s can enrich sightings of adopted devices already returned by that site's list. They go to the same configured console, never to the devices themselves:
+This is the local console session API, not the Network Integration API, the Site Manager API, or a compatibility promise from Ubiquiti. The collector does not discover sites, fall back to standalone Network login or an Integration API key, read client history, contact reported devices, or change their configuration.
 
-| Config flag | Route under `/proxy/network/integration` |
-| --- | --- |
-| `device_details` | [`/v1/sites/{siteId}/devices/{deviceId}`](https://developer.ui.com/network/v10.0.162/getadopteddevicedetails) |
-| `device_statistics` | [`/v1/sites/{siteId}/devices/{deviceId}/statistics/latest`](https://developer.ui.com/network/v10.0.162/getadopteddevicelateststatistics) |
+These routes come from client implementations, not a published versioned API specification. [aiounifi's UniFi OS request test](https://github.com/Kane610/aiounifi/blob/bffdd06598b81aefe4de1d970eb834eba75b1ebd/tests/test_controller.py#L468-L495) asserts the login path and both full `GET` paths. [Art-of-WiFi's PHP client parses the `TOKEN` cookie](https://github.com/Art-of-WiFi/UniFi-API-client/blob/e1f7f63b541bbbb28fe51342d2349092d30fb82a/src/Client.php#L5027-L5054) and [implements UniFi OS logout](https://github.com/Art-of-WiFi/UniFi-API-client/blob/e1f7f63b541bbbb28fe51342d2349092d30fb82a/src/Client.php#L283-L301). [Unpoller's login implementation](https://github.com/unpoller/unifi/blob/master/unifi.go) notes that some consoles require forwarding the login CSRF token even for read-only requests.
+
+The collector requests a non-remembered session (`rememberMe: false`), holds the cookie in memory for the run, and sends it only to the configured console. If login supplies an `X-CSRF-Token`, the collector also sends it on the session requests. Once signed in, it attempts `POST /api/auth/logout` after the reads; cleanup is best-effort and not a guarantee of server-side revocation. The collector does not retry requests. The socket inactivity timeout is 10 seconds, not an elapsed-time guarantee for the whole run.
 
 ## Configure privately
 
-After the operator approves passive reads of **both** lists for the named site, put this shape in a private JSON file. The values below are synthetic:
+Start with a disabled configuration. The hostname, scope, and site short name below are synthetic:
 
 ```json
 {
   "scope": "theatre-console/stage",
-  "enabled": true,
+  "enabled": false,
   "base_url": "https://theatre-console.example.test",
-  "site_id": "10000000-0000-4000-8000-000000000001",
-  "api_key_env": "SILENTDELUGE_UNIFI_API_KEY"
+  "site": "stage",
+  "username_env": "SILENTDELUGE_UNIFI_USERNAME",
+  "password_env": "SILENTDELUGE_UNIFI_PASSWORD"
 }
 ```
 
-- Use a stable `scope` unique to the console/site and the exact site UUID from the operator-approved setup. There is no site-name lookup or default site. Omit `enabled` or set it to `false` to disable all requests. A sighting does not enroll a tracked asset or grant permission to probe it.
-- `base_url` is the direct local console HTTPS origin (hostname and optional port, no API path, user info, query or fragment). The certificate must match the configured name or IP and chain to a trusted CA. For a private CA, set `ca_file` to the path of its PEM certificate bundle; it augments system trust. TLS verification is mandatory. Environment proxies and all redirects are ignored.
-- Provision a dedicated Integration API key **only if** the installed version and policy can grant read-only access to the approved site with full visibility of both lists. Confirm the effective **key** permissions; read-only HTTP methods do not make a broad key read-only. If the version requires a write-capable, multi-site, or administrator key for these reads, leave the source disabled. Supply the dedicated key in the named process environment variable via the private secret store or service manager, not in JSON, shell history, logs or Git. The collector sends it in `X-API-Key` only to the configured origin over verified TLS.
-- The optional flags are independent and off unless set to JSON `true`. Enable only an endpoint the operator has approved and the existing key can read without broader permissions. After both list attempts, the collector tries each enabled read once for the first 16 unique valid managed-device sightings in API order, including offline sightings. Optional reads are serial, use the same 10-second socket inactivity timeout, and accept at most 256 KiB of response body each. This caps the extra requests at 32, not the total elapsed time. There are no retries or client detail reads.
+- Set `scope` to a stable identifier for the approved console/site. Set `site` to the exact [short site name](https://github.com/Art-of-WiFi/UniFi-API-client/blob/e1f7f63b541bbbb28fe51342d2349092d30fb82a/README.md#L342-L349) used in `/api/s/{site}` (ASCII letters, digits, `_`, or `-`), not the display name or the Integration API site UUID. Confirm the short name against the actual console's Network site context with the operator. Use `default` only if the operator confirms that is the site's short name; there is no implicit default.
+- `base_url` is the direct local HTTPS origin, with a hostname or IP and optional port, not an API path, URL with credentials, query, or fragment. The certificate must match the configured host and chain to a trusted CA. For a private CA set `ca_file` to its PEM trust bundle. Verification is mandatory; redirects are not followed and environment proxies are not used.
+- Provision a dedicated **local-only** account. Supply the username and password via the named environment variables in the private collector process, using the private secret store or service manager. Do not put credentials in JSON, shell history, logs, or Git, or use a cloud SSO account, shared administrator, or default account. Turn collection on with `"enabled": true` only for an approved run after verifying effective privileges and endpoint trust.
+- Optional `device_details` and `device_statistics` flags are independent and off unless set to JSON `true`. They retain additional fields from the same managed-device list; neither makes extra requests. Approve retention of the additional fields separately.
 
 The [collection runner](COLLECTION.md) takes no declarations and writes `source`, `scope`, and a UTC collection time around the sections:
 
@@ -41,33 +39,35 @@ The [collection runner](COLLECTION.md) takes no declarations and writes `source`
 python3 collection.py unifi --config "$PRIVATE/unifi.json"
 ```
 
+## Migrate from the Integration API collector
+
+1. Stop old runs and disable the old configuration. Confirm the existing approved console/site and obtain its actual site short name; there is no UUID-to-short-name conversion. Replace `site_id` and `api_key_env` with `site`, `username_env`, and `password_env`. Review any `device_details` or `device_statistics` opt-ins before reusing them: they now project different fields from the list response, not separate per-device responses. Revoke the old dedicated key and remove it from the collector's environment and secret store when retiring that setup.
+2. The runner still uses the version-1 evidence envelope, provider `unifi`, and the same two section names, but **Integration API UUIDs and local-session record IDs are not interchangeable**. Do not rewrite old IDs, relabel old captures, or join records from the two contracts based on MAC, IP, or name. Re-establish any downstream ID references from newly approved evidence.
+3. Use a fresh web source ID for the local-session stream so incomplete first captures cannot reuse retained Integration API results as its last complete evidence. Keep `scope` if the approved boundary is unchanged. Update the source's `read` description to cover the local login and both site reads; keep credentials out of the description. Retire the old active stream and archive its evidence privately under the existing retention policy. Never import old Integration API reports into the new stream.
+
 ## Interpret the evidence
 
-- Each record's `id` is `unifi:<site UUID>:<section>:<integration API record UUID>`. Use it within the envelope's `source` and `scope`. Names and addresses are descriptive, not identity keys. Do not merge devices and clients by MAC/IP or assume that a reissued client or VPN connection UUID represents the same subject.
-- Both lists retain available `name`, `mac_address`, and `ip_address` alongside `id`. `managed_devices` adds `model`, connectivity `state`, controller-reported `supported`, `firmware_version`, `firmware_updatable`, and known `features` (`switching`, `accessPoint`, `gateway`) and `interfaces` (`ports`, `radios`). These are not a vendor support-lifecycle audit or an independent update check.
-- `connected_clients` adds `type` and `connected_at`. For wired and wireless clients it can report `uplink_device_id` (the switch/AP UUID, not a port or SSID). `access_type` is `DEFAULT` or, for local guest clients, `GUEST`; `guest_authorized` is included only for a guest when the API supplies a boolean. `DEFAULT` does not prove a security policy or authentication state. VPN and Teleport may have no MAC address or local attachment. An uplink UUID is a controller-reported reference, not a new sighting or verification of a physical path.
-- Missing or unusable enrichment fields are omitted independently; they do not turn a usable row into a failed sighting. `false` and numeric zero are retained when valid. Overview capability arrays can be explicitly empty, and only documented members of nonempty arrays are retained. No raw payloads, credentials, configuration IDs, guest voucher data or packet content are stored. Identifiers, names, addresses, topology and connection times are private inventory.
-- Outcomes are independent. `complete` means pagination reached a consistent end of that list, including a valid empty list. `partial` retains positive sightings when enumeration is incomplete; `failed` means no usable sightings from an incomplete attempt. An invalid/disabled setup produces two `failed` sections without making requests. Read the outcomes, not the runner's exit status alone.
-- The collector requests up to 200 rows per page, advances by the validated returned count, and reads at most 100 pages per section with a 10-second socket timeout. Pagination mismatches, a changed total, transport errors and non-200 responses end the section. Invalid records and duplicate IDs prevent completeness; valid sightings are kept, using the first valid record for a duplicate. Offset pagination is not an atomic snapshot: substitutions during a changing list may be undetectable even when counts match.
-- A `partial` or `failed` attempt cannot establish absence or erase prior verified evidence. Even after a `complete` client list, a missing client has **unknown** inventory presence: there is no disconnected-client or historical inventory in this source. An adopted device reported `OFFLINE` is still a managed-device sighting, not an omission.
+- A record's `id` is `unifi:<site short name>:<section>:<lowercase colon-delimited MAC>`. Use it within the envelope's `source` and `scope`. MAC is required for a usable sighting; there is no equivalent of the old UUID-based inventory for MAC-less VPN connections. Randomized or reused MACs can change or conflate sightings. Do not merge devices and clients or treat a MAC, IP, name, or uplink reference as proof of a person's identity or a physical path.
+- Both sections retain `mac_address` plus available `name` and `ip_address`. Managed devices can include the controller-reported `model`, `state`, `supported`, `firmware_version`, and `firmware_updatable`. A support or firmware flag is not an independent product lifecycle or update check.
+- Connected clients can include `type` (`WIRED` or `WIRELESS`), `connected_at` from the reported association time, and `uplink_device_id` as a managed-device ID. `access_type` (`GUEST` or `DEFAULT`) and, for guests, `guest_authorized` reflect controller flags, not independently verified account or network policy.
+- Each section is one request, with no pagination and a 16 MiB body limit. Expect `meta.rc` of `ok` and a `data` array, as in [the upstream device list reader](https://github.com/ubiquiti-community/go-unifi/blob/be9b2a20ac5cf3c5dc2b34a35181ce1487930055/unifi/device.generated.go#L1543-L1564). Non-success, malformed, or oversized responses fail the section. Invalid rows and duplicate IDs prevent completeness; the first valid duplicate wins. Discovery devices explicitly reported as unadopted are outside the managed population.
+- Outcomes are independent once signed in. `complete` includes a valid empty list. `partial` retains positive sightings from an incomplete read; `failed` means no usable sightings from an incomplete attempt. Disabled or invalid setup and failed login produce two `failed` sections. Read the outcomes, not the runner's exit status alone.
+- A `partial` or `failed` attempt cannot establish absence or erase prior verified evidence. Even after a `complete` client list, a missing client has **unknown** inventory presence: there is no disconnected-client or historical inventory in this source. An offline managed device that is returned remains a positive sighting.
+- Missing or unusable optional fields are omitted independently; valid `false` and zero values are kept. No raw payload, credentials, or session token is retained. Identifiers, addresses, names, topology and timing are private inventory.
 
-### Optional per-device evidence
+### Optional managed-device fields
 
-| Record object | Retained fields when available |
+| Record object | Retained fields, when available |
 | --- | --- |
-| `details` | `adopted_at`, `provisioned_at`, parent `uplink_device_id`; `ports` with `index`, `state`, `connector`, `max_speed_mbps`, `speed_mbps`, and PoE `standard`, `enabled`, `state`; `radios` with `frequency_ghz`, WLAN standard, channel and `channel_width_mhz`. |
-| `statistics` | `uptime_seconds`, `last_heartbeat_at`, `load_average_1_min`, `load_average_5_min`, `load_average_15_min` (load averages, not percentages), CPU and memory utilization in percent, and radio `tx_retries_pct` by `frequency_ghz`. |
+| `details` | `provisioned_at`, parent `uplink_device_id`, `ports` (`index`, `state`, `speed_mbps`, `poe.enabled`), and `radios` (`frequency_ghz`, `channel`, `channel_width_mhz`). |
+| `statistics` | `uptime_seconds`, `last_seen_at`, `load_average_1_min`, `load_average_5_min`, `load_average_15_min`, `cpu_utilization_pct`, and `memory_utilization_pct`. |
 
-`_mbps` means megabits/s, `_mhz` megahertz, `_ghz` gigahertz (band label as a string), and `_pct` percentage on a 0–100 scale. Link speed is not measured throughput. Uplink transfer rates are excluded: the published 10.0.162 schema names them `txRateBps` and `rxRateBps` without stating whether the unit is bits or bytes per second.
-
-Each emitted optional object has its own UTC `observed_at`, taken by the collector when it reads the response. It is not the device's sample time; the API supplies no separate measurement timestamp for these statistics. Reported adoption, provisioning, connection and last heartbeat times are preserved with their source offsets when present. Statistics are a last-reported snapshot that may be stale, especially for offline devices. Detail data never overrides fields from the overview.
-
-Optional responses that are denied, unsupported, malformed, too large or (for details) return the wrong device UUID cannot change either base section's outcome. A missing optional object can also mean the read was disabled, the device was outside the request cap, or no usable fields were returned. It is not a negative observation.
+Each emitted object has `observed_at`, the collector's UTC observation time for the list response, not the device's sample time. Supported controller timestamps are converted from Unix seconds to ISO 8601 UTC. Controller-reported data may be stale, especially for an offline device. Link speeds are in megabits per second, not measured throughput; radio band labels use GHz and channel widths use MHz. CPU and memory utilization are percentages; load averages are not. A missing object is not a negative observation.
 
 ## Private acceptance before scheduling
 
-1. Record the installed Network version, approved console/site, approved reads, effective key policy and revocation procedure in the private installation. Verify TLS trust and whole-site visibility of both lists. Use policy inspection for denied capabilities, not a test mutation or a read against an unapproved site. Disable the source if scope or permissions cannot be verified.
-2. With one-time operator approval, run the command once using the dedicated key. Keep the output private (for example, redirect to a restricted file). Check both lists against the same site's controller view at collection time; if available, compare an offline adopted device and a multi-page list. If enabling optional reads, approve them separately and compare available lifecycle, link and statistics fields on a few in-cap devices. Note unsupported fields, stale readings and anything not verified. Do not disconnect clients or modify devices to create a case.
-3. Exercise the incomplete and empty-list cases with the synthetic tests, not by weakening TLS or changing the real controller. Verify downstream handling preserves prior evidence and makes no missing-client absence claim. Approve unattended scheduling separately. To stop, disable collection and revoke the dedicated key; retain evidence under the private retention policy.
+1. Record the installed UniFi OS and Network versions, the approved console and short name, both approved reads, effective account permissions, and the revocation procedure in the private installation. Verify the console's TLS identity before sending any credentials. Inspect the account's actual grants and inherited roles for the selected site and across console/apps: require whole-site visibility for both reads, no access to other sites or unrelated management areas, and no write, ownership, or full-management privileges. A local-only label or success from a GET does not establish least privilege. See Ubiquiti's [local management guide](https://help.ui.com/hc/en-us/articles/28457353760919-UniFi-Local-Management) and [admin role guidance](https://help.ui.com/hc/en-us/articles/28692158912279-Adding-Admins-in-UniFi). UI labels and role capabilities vary; if the actual version or policy cannot provide and verify the restricted account, leave the source disabled. Do not test denied capabilities by attempting mutations or reads of unapproved sites.
+2. With separate one-time operator approval, enable the private configuration for one run and keep the output restricted. Compare both outcomes and populations with an authorized operator's view of the same site at collection time. Include a reported offline device if one already exists. Note anything unsupported, stale, or unverified; do not change devices or clients to create a test case.
+3. Approve unattended scheduling separately. To stop, disable the source, stop scheduled jobs, remove the private credential bindings, and revoke or remove the dedicated account and invalidate any outstanding console sessions using the installation's approved procedure. Retain evidence under the agreed private retention policy.
 
-The repository's synthetic acceptance check is `python3 -m unittest -v test_source_unifi`; it does not open sockets. It cannot verify installed-version field availability, live TLS, effective key permissions or controller freshness.
+The repository's qualification is synthetic (`python3 -m unittest -v test_unifi_session test_source_unifi`, with no live console calls). No live UniFi OS/Network version pair, TLS identity, account role, or visibility has been qualified by this change.

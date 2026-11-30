@@ -139,8 +139,12 @@ class SettingsPagesTest(unittest.TestCase):
                 else:
                     self.assertIs(config['enabled'], False)
                     self.assertRegex(config['base_url'], r'\Ahttps://[a-z0-9.-]+\.test\Z')
-                    self.assertEqual(set(config), {'scope', 'enabled', 'base_url', 'site_id', 'api_key_env'})
-                    self.assertRegex(config['api_key_env'], r'\A[A-Z_][A-Z0-9_]*\Z')
+                    self.assertEqual(set(config), {'scope', 'enabled', 'base_url', 'site',
+                                                   'username_env', 'password_env'})
+                    self.assertEqual(config['site'], 'stage')
+                    self.assertNotEqual(config['username_env'], config['password_env'])
+                    for field in ('username_env', 'password_env'):
+                        self.assertRegex(config[field], r'\A[A-Z_][A-Z0-9_]*\Z')
                 self.assertEqual(doc.forms, [('post', '/logout', {'csrf': self.csrf})])
                 self.assertIn('/collectors', doc.links)
 
