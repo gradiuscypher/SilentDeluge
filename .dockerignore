@@ -1,0 +1,15 @@
+# Only web runtime files enter the build context.
+**
+!asset_relations.py
+!collection.py
+!fields.py
+!inventory.py
+!metrics_inventory.py
+!settings_pages.py
+!source_incus.py
+!source_linux.py
+!source_unifi.py
+!web_design.py
+!web_inventory.py
+!workspace_pages.py
+!web_static/style.css

@@ -1,0 +1,50 @@
+services:
+  web:
+    image: ${SILENTDELUGE_IMAGE:-silentdeluge-web:dev}
+    build: .
+    # Keep the existing IPv4-loopback-only listener; never publish this port.
+    network_mode: host
+    user: "${SILENTDELUGE_UID:?set SILENTDELUGE_UID}:${SILENTDELUGE_GID:?set SILENTDELUGE_GID}"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      SILENTDELUGE_PUBLIC_ORIGIN: ${SILENTDELUGE_PUBLIC_ORIGIN:-}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        umask 077
+        set -- serve --config /config/web.json --port 18765
+        if [ -n "$$SILENTDELUGE_PUBLIC_ORIGIN" ]; then
+          set -- "$$@" --public-origin "$$SILENTDELUGE_PUBLIC_ORIGIN"
+        fi
+        exec python -B web_inventory.py "$$@"
+    volumes:
+      - type: bind
+        source: ${SILENTDELUGE_HOME:?set SILENTDELUGE_HOME}/web.json
+        target: /config/web.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SILENTDELUGE_HOME:?set SILENTDELUGE_HOME}/state
+        target: /state
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, os
+          authority = os.environ['SILENTDELUGE_PUBLIC_ORIGIN'].removeprefix('https://') or '127.0.0.1:18765'
+          conn = http.client.HTTPConnection('127.0.0.1', 18765, timeout=2)
+          conn.request('GET', '/login', headers={'Host': authority})
+          raise SystemExit(conn.getresponse().status != 200)
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

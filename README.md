@@ -8,6 +8,7 @@ Start with the [collection guide](COLLECTION.md) to select a configured source. 
 - [Domain glossary](CONTEXT.md): agreed meanings and constraints for inventory, permissions, monitoring, and evidence.
 - [Incus provider setup handoff](INCUS-SETUP.md): private identity provisioning, verification, and one-scan acceptance.
 - [Workspace](WEB.md) and [access model](ACCESS.md): sign in, browse a class of evidence, understand effective grants and preview collector setup.
+- [Docker Compose hosting](deploy/README.md#docker-compose-on-a-linux-dev-host): run the workspace on a Linux dev host.
 - [Agent maintenance](AGENT-MAINTENANCE.md): update enrollment, platform and orchestration instructions whenever their contracts change.
 - [MIT license](LICENSE): license for original project material.
 

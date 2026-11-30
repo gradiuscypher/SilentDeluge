@@ -1,6 +1,8 @@
 # Local inventory web app
 
-Python 3.11+, standard library only. The app listens on **`127.0.0.1` only**. By default, open the exact HTTP URL it prints; `localhost` and other hostnames are not accepted. For remote browser access, use [same-host TLS reverse proxy mode](#serve-behind-a-same-host-tls-reverse-proxy); do not expose the backend by port forwarding.
+Python 3.11+, standard library only. The app listens on **`127.0.0.1` only**. By default, open the exact HTTP URL it prints; `localhost` and other hostnames are not accepted. For remote browser access, use [TLS reverse proxy mode](#serve-behind-a-same-host-tls-reverse-proxy); do not publish the backend to the network.
+
+For a persistent containerized instance, use [Docker Compose](deploy/README.md#docker-compose-on-a-linux-dev-host).
 
 ## Start with two synthetic users
 
