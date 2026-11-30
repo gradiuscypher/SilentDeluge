@@ -48,6 +48,8 @@ ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:18765:127.0.0.1:18765 operator@
 
 For a persistent off-host setup, run that tunnel under the proxy host's service supervisor. The proxy and its forwarded port must share a network namespace. Use a valid certificate for a dedicated DNS hostname on port 443, preserve the browser's `Host` and `Origin`, and disable caching. The nginx location below shows the upstream header settings.
 
+If you opt for direct LAN upstream access instead, keep the Compose listener on loopback and forward only the dev host's private LAN address and port to it. On Linux this can be a host-specific `silentdeluge-lan.socket` and `silentdeluge-lan.service` using `systemd-socket-proxyd 127.0.0.1:18765`. Point the proxy at `http://<dev-lan-ip>:18765`; never expose it to the internet. Limit ingress to the proxy's source address where possible: this hop is plaintext and carries credentials and session cookies. Do not sign in until the public HTTPS origin is enabled.
+
 Once the proxy is configured, add `SILENTDELUGE_PUBLIC_ORIGIN=https://<hostname>` to `compose.env` (no port or path) and rerun `up -d --wait`. Verify sign-in and logout over HTTPS. In this mode the backend rejects requests using its loopback address as the `Host` header and sets `Secure` session cookies.
 
 ## Alternative: systemd with same-host nginx
